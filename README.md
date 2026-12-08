@@ -30,6 +30,7 @@ depend on your host's Android USB permissions.
 ## Build details
 
 The workflow uses PkgForge's Arch Linux container and AnyLinux setup action.
+The dependency script then installs PkgForge’s LLVM-free Mesa OpenGL package.
 For a local container build, use the same image, set up the AnyLinux tools
 from that action, then run `./get-dependencies.sh` and `./make-appimage.sh`.
 Output goes to `dist/`.
