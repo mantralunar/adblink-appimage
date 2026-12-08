@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=adblink
+Comment=Manage Android and Kodi devices
+Exec=adblink
+Icon=adblink
+Terminal=false
+Categories=Utility;
