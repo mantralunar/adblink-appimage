@@ -1,18 +1,25 @@
 # adbLink AnyLinux AppImage
 
-Unofficial x86-64 AppImage of [Jocala's adbLink v8.3](https://github.com/Jocala/adblink/releases/tag/v8.3).
-The build compiles adbLink from the upstream tag, checks its commit, and packages
-it using [PkgForge's AnyLinux AppImage template](https://github.com/pkgforge-dev/TEMPLATE-AppImage)
-with quick-sharun and uruntime.
+Unofficial x86-64 AppImages for stable [Jocala adbLink releases](https://github.com/Jocala/adblink/releases).
+The workflow builds each detected version from its source tag using
+[PkgForge’s AnyLinux AppImage template](https://github.com/pkgforge-dev/TEMPLATE-AppImage).
 
-## Build on GitHub
+## Publish on GitHub
 
-1. Copy these files into the root of a GitHub repository. Include the hidden
-   `.github` directory and preserve the executable permissions on the two shell scripts.
-2. Push to GitHub. The **Build AnyLinux AppImage** workflow runs on pushes and
-   pull requests. You can also run it manually from the **Actions** tab.
-3. Open the completed run and download the `adblink-anylinux-x86_64` artifact.
-   It contains the AppImage, matching adbLink source and SHA-256 checksums.
+1. Copy these files to the default branch of your packaging repo, including
+   `.github` and the executable permissions on both shell scripts.
+2. Run **Publish upstream adbLink release** from the **Actions** tab to do the
+   first check immediately. The workflow also checks every six hours.
+3. Download the AppImage, source archive and checksums from your repo’s **Releases** page.
+
+Each check looks at the latest stable upstream release. It builds only if your
+repo has yet to publish the matching tag. Pushes and pull requests do not
+trigger builds. Older releases are skipped if upstream publishes multiple
+versions between checks. The release tag in this repository identifies the
+packaging revision. The release notes record the exact upstream source commit.
+
+GitHub may disable scheduled workflows in public repositories after 60 days
+without activity. Re-enable the workflow in **Actions** if that happens.
 
 ## Run on Linux
 
@@ -32,16 +39,12 @@ depend on your host's Android USB permissions.
 The workflow uses PkgForge's Arch Linux container and AnyLinux setup action.
 The dependency script then installs PkgForge’s LLVM-free Mesa OpenGL package.
 For a local container build, use the same image, set up the AnyLinux tools
-from that action, then run `./get-dependencies.sh` and `./make-appimage.sh`.
+from that action, then run `./get-dependencies.sh` and `./make-appimage.sh v8.3` (or supply another stable upstream tag).
 Output goes to `dist/`.
 
 The build runs upstream's CTest suite with Qt's offscreen platform. It then
 checks the bundled ADB executable and starts the AppImage under Xvfb with a
 temporary home directory to check SQLite initialization.
-
-To update adbLink, change both `source_tag` and `source_commit` in
-`make-appimage.sh`. The Arch packages and AnyLinux tool downloads follow the
-build environment and its setup action.
 
 adbLink is licensed under GPLv3. The AppImage includes its upstream license,
 and CI supplies the corresponding adbLink source archive alongside the binary.

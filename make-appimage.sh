@@ -9,8 +9,12 @@ if [[ "$ARCH" != x86_64 ]]; then
     exit 1
 fi
 
-source_tag=v8.3
-source_commit=4c3303e966b9b5c14dc4a5032934f5cb90ff03ed
+source_tag=${1:?Usage: ./make-appimage.sh <upstream-release-tag> [expected-commit]}
+source_commit=${2:-}
+if [[ ! "$source_tag" =~ ^v?[0-9]+(\.[0-9]+)+$ ]]; then
+    echo "Unsupported upstream version tag: $source_tag" >&2
+    exit 1
+fi
 VERSION=${source_tag#v}
 export ARCH VERSION
 
@@ -27,7 +31,7 @@ export DESKTOP="$repo_dir/adblink.desktop"
 export STRACE_MODE=0 DEPLOY_QT=1
 
 git clone --branch "$source_tag" --depth 1 https://github.com/Jocala/adblink.git "$source_dir"
-if [[ "$(git -C "$source_dir" rev-parse HEAD)" != "$source_commit" ]]; then
+if [[ -n "$source_commit" && "$(git -C "$source_dir" rev-parse HEAD)" != "$source_commit" ]]; then
     echo "Unexpected commit for adbLink $source_tag." >&2
     exit 1
 fi

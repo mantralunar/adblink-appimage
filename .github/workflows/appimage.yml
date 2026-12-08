@@ -1,15 +1,56 @@
-name: Build AnyLinux AppImage
+name: Publish upstream adbLink release
 
 on:
-  push:
-  pull_request:
+  schedule:
+    - cron: '23 2,8,14,20 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: adblink-upstream-release
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  check:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.upstream.outputs.tag }}
+      commit: ${{ steps.upstream.outputs.commit }}
+    steps:
+      - name: Find an unpublished stable upstream release
+        id: upstream
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          upstream=Jocala/adblink
+          tag=$(gh api "repos/$upstream/releases/latest" \
+            --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          if [[ ! "$tag" =~ ^v?[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "Unexpected upstream release tag: $tag" >&2
+            exit 1
+          fi
+
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .tag_name')
+          if grep -Fxq -- "$tag" <<< "$published"; then
+            echo "$tag is already published."
+            exit 0
+          fi
+
+          commit=$(gh api "repos/$upstream/commits/$tag" --jq '.sha')
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+          {
+            echo "tag=$tag"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+
   build:
+    needs: check
+    if: needs.check.outputs.tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     container:
@@ -26,11 +67,56 @@ jobs:
         run: ./get-dependencies.sh
 
       - name: Build, package and test adbLink
-        run: ./make-appimage.sh
+        env:
+          UPSTREAM_TAG: ${{ needs.check.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ needs.check.outputs.commit }}
+        run: ./make-appimage.sh "$UPSTREAM_TAG" "$UPSTREAM_COMMIT"
 
-      - name: Upload AppImage and source
+      - name: Stage release assets
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: adblink-anylinux-x86_64
-          path: dist/
+          name: release-assets
+          path: |
+            dist/*.AppImage
+            dist/*-source.tar.gz
+            dist/SHA256SUMS
           if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ needs.check.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          version=${UPSTREAM_TAG#v}
+          assets=("adblink-$version-anylinux-x86_64.AppImage" "adblink-$version-source.tar.gz" SHA256SUMS)
+          for asset in "${assets[@]}"; do
+            test -s "$asset"
+          done
+
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | [.tag_name, .draft, .name] | @tsv')
+          if awk -F '\t' -v tag="$UPSTREAM_TAG" '$1 == tag && $2 == "false" { found = 1 } END { exit !found }' <<< "$releases"; then
+            echo "$UPSTREAM_TAG is already published."
+            exit 0
+          fi
+
+          title="adbLink $UPSTREAM_TAG AnyLinux AppImage"
+          notes=$(printf 'Unofficial x86-64 AppImage for [upstream adbLink %s](https://github.com/Jocala/adblink/releases/tag/%s).\n\nUpstream source commit: `%s`.\n' "$UPSTREAM_TAG" "$UPSTREAM_TAG" "$UPSTREAM_COMMIT")
+          gh release create "$UPSTREAM_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$title" --notes "$notes"
